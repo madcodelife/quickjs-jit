@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   they run detaches their input. They throw.
 - `quickjs-jit-stdlib`: `Buffer.read*` at offset `2 ** 64`, and importing or unwrapping a symmetric
   JWK whose `alg` is short or not ASCII, throw instead of panicking.
+- `Ctx::spawn`, `Async` functions and `Promised` values work on a `Runtime`, where they panicked. The
+  future runs in a pending job and must finish without waiting. So a host without an `AsyncRuntime`
+  can call `crypto.subtle`, `crypto.randomFill`, `Blob.text` and the callback forms of `zlib`.
 
 ### Changed
 
