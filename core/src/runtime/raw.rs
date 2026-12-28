@@ -431,7 +431,11 @@ impl RawRuntime {
         #[cfg(feature = "jit-abi")]
         self.poll_jit_backend();
         let mut ctx_ptr = mem::MaybeUninit::<*mut qjs::JSContext>::uninit();
-        let result = unsafe { qjs::JS_ExecutePendingJob(self.rt.as_ptr(), ctx_ptr.as_mut_ptr()) };
+        let result = {
+            #[cfg(feature = "parallel")]
+            let _call = unsafe { Opaque::enter_engine(self.rt.as_ptr()) };
+            unsafe { qjs::JS_ExecutePendingJob(self.rt.as_ptr(), ctx_ptr.as_mut_ptr()) }
+        };
         #[cfg(feature = "jit-abi")]
         self.poll_jit_backend();
         if result == 0 {

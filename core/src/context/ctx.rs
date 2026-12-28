@@ -144,7 +144,7 @@ impl<'js> Ctx<'js> {
         let src = CString::new(src)?;
 
         #[cfg(feature = "parallel")]
-        qjs::JS_UpdateStackTop(qjs::JS_GetRuntime(self.ctx.as_ptr()));
+        let _call = Opaque::enter_engine(qjs::JS_GetRuntime(self.ctx.as_ptr()));
 
         let val = qjs::JS_Eval(
             self.ctx.as_ptr(),
@@ -419,7 +419,11 @@ impl<'js> Ctx<'js> {
     pub fn execute_pending_job(&self) -> bool {
         let mut ptr = MaybeUninit::<*mut qjs::JSContext>::uninit();
         let rt = unsafe { qjs::JS_GetRuntime(self.ctx.as_ptr()) };
-        let res = unsafe { qjs::JS_ExecutePendingJob(rt, ptr.as_mut_ptr()) };
+        let res = {
+            #[cfg(feature = "parallel")]
+            let _call = unsafe { Opaque::enter_engine(rt) };
+            unsafe { qjs::JS_ExecutePendingJob(rt, ptr.as_mut_ptr()) }
+        };
         if res < 0 {
             // A negative result means the job threw, and `JS_ExecutePendingJob`
             // leaves the exception pending on the context it ran in (`*ptr`,

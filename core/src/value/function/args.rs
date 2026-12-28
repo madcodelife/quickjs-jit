@@ -131,7 +131,8 @@ impl<'js> Args<'js> {
     {
         let val = unsafe {
             #[cfg(feature = "parallel")]
-            qjs::JS_UpdateStackTop(qjs::JS_GetRuntime(self.ctx.as_ptr()));
+            let _call =
+                crate::runtime::opaque::Opaque::enter_engine(qjs::JS_GetRuntime(self.ctx.as_ptr()));
 
             let val = qjs::JS_Call(
                 self.ctx.as_ptr(),
@@ -172,7 +173,9 @@ impl<'js> Args<'js> {
         let value = if unsafe { qjs::JS_VALUE_GET_TAG(self.this) != qjs::JS_TAG_UNDEFINED } {
             unsafe {
                 #[cfg(feature = "parallel")]
-                qjs::JS_UpdateStackTop(qjs::JS_GetRuntime(self.ctx.as_ptr()));
+                let _call = crate::runtime::opaque::Opaque::enter_engine(qjs::JS_GetRuntime(
+                    self.ctx.as_ptr(),
+                ));
 
                 qjs::JS_CallConstructor2(
                     self.ctx.as_ptr(),
@@ -185,7 +188,9 @@ impl<'js> Args<'js> {
         } else {
             unsafe {
                 #[cfg(feature = "parallel")]
-                qjs::JS_UpdateStackTop(qjs::JS_GetRuntime(self.ctx.as_ptr()));
+                let _call = crate::runtime::opaque::Opaque::enter_engine(qjs::JS_GetRuntime(
+                    self.ctx.as_ptr(),
+                ));
 
                 qjs::JS_CallConstructor(
                     self.ctx.as_ptr(),
