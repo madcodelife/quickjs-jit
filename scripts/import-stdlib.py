@@ -73,6 +73,10 @@ zlib = crates["llrt_zlib"][1]["features"]
 zlib["compression-rust"] = [f for f in zlib["compression-rust"] if "zstd" not in f]
 zlib["compression-c"].append("zstd")
 zlib["zstd"] = ["llrt_compression/zstd-rust"]
+# rsa 0.10.0 is the first version without RUSTSEC-2023-0071. Its `sha2` feature is gone
+# (always on) and `pkcs1v15` is new.
+crates["llrt_crypto"][1]["dependencies"]["rsa"].update(
+    version="0.10", features=["std", "encoding", "pkcs1v15"])
 
 SOURCE_PATCHES = {
     # (file, old, new): every `old` must occur exactly once.
@@ -204,6 +208,11 @@ SOURCE_PATCHES = {
          "                    if !algorithm_name.ends_with(aes_variant) {\n",
          "                    let aes_variant = alg.get(4..);\n\n"
          "                    if !aes_variant.is_some_and(|variant| algorithm_name.ends_with(variant)) {\n"),
+    ],
+    # rsa 0.10.0 (see the manifest patch above) renamed its key types.
+    "modules/llrt_crypto/src/provider/rust/mod.rs": [
+        ("    BoxedUint, Oaep, Pkcs1v15Sign, RsaPrivateKey, RsaPublicKey,\n",
+         "    BoxedUint, Oaep, Pkcs1v15Sign, PrivateKey as RsaPrivateKey, PublicKey as RsaPublicKey,\n"),
     ],
     # PBKDF2 runs synchronously on the JS thread, where the VM's interrupt budget
     # cannot stop it: cap its work (iterations x output hash blocks) at 10,000,000,
