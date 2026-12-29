@@ -379,3 +379,31 @@ memory of the dead objects goes, as it can still point to them. A threshold of
 `(size_t)-1` turns off both kinds.
 `young-gc-stress` runs a young collection at nearly every object allocation.
 Without the define the engine behaves as before.
+
+`0064-out-of-memory-leaks.patch` frees what three operations kept when they
+ran out of memory. Changing an object's prototype took a reference to the new
+one before copying the object's shape, and did not give it back when the copy
+failed. Assigning a property that a prototype makes on first use did not free
+the value when making it failed. Making a built-in that is written in
+JavaScript (`Array.fromAsync`, `Iterator.zip`, `Iterator.zipKeyed`) did not free
+the functions it uses. In each case an object outlived its runtime, and
+`JS_FreeRuntime` aborted the process. quickjs-ng has the same bugs, as of
+v0.18.0.
+
+`0065-slice-atoms-keep-parent.patch` changes how `0049` handles a substring
+longer than 1024 bytes, which is a slice that points into its parent string.
+`0049` interned a flat copy, so the string itself never became an atom: each
+time a script used it as a property name again, the engine hashed all of its
+characters again. Before `0049` the slice became the atom, but its parent was
+never released. With this patch the slice becomes the atom and
+`JS_FreeAtomStruct` releases the parent. The parent stays in memory as long as
+the property name does, so the shape cache of `0012` charges its size. A string
+that is already an atom of another type is still copied, with the null byte that
+`0049` adds. When a quickjs-ng update brings `0049`'s commit, keep this patch.
+
+`0066-cheaper-record-release.patch` does the work of `0044` and `0045` with
+fewer steps per record. `clear()` of a Map or Set empties a record before it
+frees the key and the value, so the reference of the map is enough to keep the
+record until its successor is read. `FinalizationRegistry.unregister()` links
+the entries it removed in one direction only. It and `register()` compare
+objects and symbols as pointers, without the general SameValue.
