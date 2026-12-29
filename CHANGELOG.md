@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Security
+
+- The stdlib's `crypto` uses `rsa` 0.10.0 instead of a release candidate. It fixes the timing side
+  channel of RUSTSEC-2023-0071 in RSA private key operations.
+
 ## quickjs-jit 0.15.4 - 2026-12-29
 
 ### Performance

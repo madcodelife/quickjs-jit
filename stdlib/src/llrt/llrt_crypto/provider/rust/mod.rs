@@ -52,11 +52,10 @@ use rsa::pkcs1::{
 };
 use rsa::signature::hazmat::PrehashSigner;
 use rsa::{
-    pss::Pss,
-    sha2::{Digest, Sha256, Sha384, Sha512},
-    BoxedUint, Oaep, Pkcs1v15Sign, RsaPrivateKey, RsaPublicKey,
+    pss::Pss, BoxedUint, Oaep, Pkcs1v15Sign, PrivateKey as RsaPrivateKey, PublicKey as RsaPublicKey,
 };
 use sha1::Sha1;
+use sha2::{Digest, Sha256, Sha384, Sha512};
 
 use crate::crypto::{
     hash::HashAlgorithm,
