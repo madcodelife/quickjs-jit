@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Performance
+
+- With automatic tiering, the JIT no longer copies all call feedback for every function that is
+  not ready to be recompiled. The copies grew with the number of functions times the number of call
+  sites, and stalled programs with hundreds of warm functions (#38).
+
 ### Fixed
 
 - With the `parallel` feature, `set_max_stack_size` holds when Rust functions call back into
