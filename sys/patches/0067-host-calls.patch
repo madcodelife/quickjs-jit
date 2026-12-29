@@ -1,0 +1,102 @@
+diff --git a/quickjs.c b/quickjs.c
+index 028c0bc..64d48f4 100644
+--- a/quickjs.c
++++ b/quickjs.c
+@@ -403,6 +403,11 @@ struct JSRuntime {
+     bool in_build_stack_trace;
+     /* true if inside JS_FreeRuntime */
+     bool in_free;
++#ifdef CONFIG_HOST_CALLS
++    /* true from JS_BeginHostCall to the end of that call. It fills the padding
++       after the other flags, so no field moves. */
++    bool in_host_call;
++#endif
+ 
+     struct JSStackFrame *current_stack_frame;
+ 
+@@ -4546,6 +4551,23 @@ void JS_UpdateStackTop(JSRuntime *rt)
+     update_stack_limit(rt);
+ }
+ 
++#ifdef CONFIG_HOST_CALLS
++static inline bool begin_host_call(JSRuntime *rt)
++{
++    if (rt->in_host_call)
++        return false;
++    rt->in_host_call = true;
++    rt->stack_top = js_get_stack_pointer();
++    update_stack_limit(rt);
++    return true;
++}
++
++bool *JS_BeginHostCall(JSRuntime *rt)
++{
++    return begin_host_call(rt) ? &rt->in_host_call : NULL;
++}
++#endif
++
+ static inline bool is_strict_mode(JSContext *ctx)
+ {
+     JSStackFrame *sf = ctx->rt->current_stack_frame;
+@@ -26327,6 +26349,37 @@ JSValue JS_CallConstructor2(JSContext *ctx, JSValueConst func_obj,
+                                       JS_CALL_FLAG_COPY_ARGV);
+ }
+ 
++#ifdef CONFIG_HOST_CALLS
++/* These have one way out: exceptions are values, and the callbacks of a host
++   must not unwind through C. */
++JSValue JS_HostCall(JSContext *ctx, JSValueConst func_obj,
++                    JSValueConst this_obj, int argc, JSValueConst *argv)
++{
++    JSRuntime *rt = ctx->rt;
++    JSValue ret;
++
++    if (!begin_host_call(rt))
++        return JS_Call(ctx, func_obj, this_obj, argc, argv);
++    ret = JS_Call(ctx, func_obj, this_obj, argc, argv);
++    rt->in_host_call = false;
++    return ret;
++}
++
++JSValue JS_HostCallConstructor(JSContext *ctx, JSValueConst func_obj,
++                               JSValueConst new_target,
++                               int argc, JSValueConst *argv)
++{
++    JSRuntime *rt = ctx->rt;
++    JSValue ret;
++
++    if (!begin_host_call(rt))
++        return JS_CallConstructor2(ctx, func_obj, new_target, argc, argv);
++    ret = JS_CallConstructor2(ctx, func_obj, new_target, argc, argv);
++    rt->in_host_call = false;
++    return ret;
++}
++#endif
++
+ JSValue JS_CallConstructor(JSContext *ctx, JSValueConst func_obj,
+                            int argc, JSValueConst *argv)
+ {
+diff --git a/quickjs.h b/quickjs.h
+index 1324066..32c535e 100644
+--- a/quickjs.h
++++ b/quickjs.h
+@@ -522,6 +522,19 @@ JS_EXTERN void JS_SetMaxStackSize(JSRuntime *rt, size_t stack_size);
+ /* should be called when changing thread to update the stack top value
+    used to check stack overflow. */
+ JS_EXTERN void JS_UpdateStackTop(JSRuntime *rt);
++/* For a host that may have moved the runtime to another thread since its last
++   call, only defined with CONFIG_HOST_CALLS. Starts a call into the engine: the
++   outermost one updates the stack top and returns a flag, which the host sets
++   to false when the call ends. A nested one returns NULL and leaves the stack
++   top, so the limit of JS_SetMaxStackSize holds across all of them. */
++JS_EXTERN bool *JS_BeginHostCall(JSRuntime *rt);
++/* JS_Call and JS_CallConstructor2 as such a call, for less than the two apart */
++JS_EXTERN JSValue JS_HostCall(JSContext *ctx, JSValueConst func_obj,
++                              JSValueConst this_obj, int argc,
++                              JSValueConst *argv);
++JS_EXTERN JSValue JS_HostCallConstructor(JSContext *ctx, JSValueConst func_obj,
++                                         JSValueConst new_target,
++                                         int argc, JSValueConst *argv);
+ JS_EXTERN JSRuntime *JS_NewRuntime2(const JSMallocFunctions *mf, void *opaque);
+ JS_EXTERN void JS_FreeRuntime(JSRuntime *rt);
+ JS_EXTERN void *JS_GetRuntimeOpaque(JSRuntime *rt);
