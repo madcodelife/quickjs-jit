@@ -48,9 +48,18 @@ const LIMIT: usize = if cfg!(target_arch = "wasm32") {
     1 << 20
 };
 
-/// Runs `test` in a context that has the functions above, on a thread with room
-/// for many times the limit: running past it fails the assertion on the depth
-/// instead of ending the process.
+/// The stack of a test thread. It has room for many times the limit, so running
+/// past the limit fails the assertion on the depth instead of ending the
+/// process. The tests run side by side, and a 32-bit address space has no room
+/// for that many such stacks. They are smaller there, and running past the limit
+/// may end the process.
+const STACK: usize = if cfg!(target_pointer_width = "32") {
+    64 << 20
+} else {
+    1 << 30
+};
+
+/// Runs `test` in a context that has the functions above, on a thread of its own.
 fn with_ways(test: impl FnOnce(&Runtime, &Context) + Send + 'static) {
     let run = move || {
         let (runtime, context) = context_with_ways();
@@ -60,7 +69,7 @@ fn with_ways(test: impl FnOnce(&Runtime, &Context) + Send + 'static) {
         return run();
     }
     std::thread::Builder::new()
-        .stack_size(1 << 30)
+        .stack_size(STACK)
         .spawn(run)
         .unwrap()
         .join()
@@ -446,7 +455,7 @@ mod outermost {
             for _ in 0..2 {
                 let context = context.clone();
                 std::thread::Builder::new()
-                    .stack_size(1 << 30)
+                    .stack_size(STACK)
                     .spawn(move || {
                         context.with(|ctx| assert_no_call_left(&ctx));
                         assert_eq!(eval_string(&context, &through("call")), "RangeError");
