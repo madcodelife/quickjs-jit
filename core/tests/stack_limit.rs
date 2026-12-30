@@ -21,10 +21,10 @@ fn construct<'js>(callback: Constructor<'js>) -> Result<()> {
     callback.construct::<_, Object>(()).map(drop)
 }
 
-/// Constructs with a `new.target`, like `super()` in a derived class.
+/// Constructs with another `new.target`, like `super()` in a derived class.
 fn derive<'js>(ctx: Ctx<'js>, callback: Constructor<'js>) -> Result<()> {
-    let mut args = Args::new(ctx, 0);
-    args.this(callback.clone())?;
+    let mut args = Args::new(ctx.clone(), 0);
+    args.this(ctx.globals().get::<_, Constructor>("Object")?)?;
     callback.construct_args::<Object>(args).map(drop)
 }
 
@@ -196,13 +196,15 @@ fn recursion_through_mixed_calls_throws() {
 
 #[test]
 fn recursion_in_a_job_throws() {
-    for in_context in [false, true] {
+    // The job runs a call of every kind, another job included.
+    let cases = [false, true].map(|in_context| WAYS.map(|way| (in_context, way)));
+    for (in_context, way) in cases.into_iter().flatten() {
         with_ways(move |runtime, context| {
             context.with(|ctx| {
                 ctx.eval::<(), _>(format!(
                     "globalThis.result = 'not run';
                     Promise.resolve().then(() => {{ globalThis.result = {}; }});",
-                    beside("call")
+                    beside(way)
                 ))
                 .unwrap();
                 if in_context {
@@ -212,7 +214,7 @@ fn recursion_in_a_job_throws() {
             while runtime.is_job_pending() {
                 runtime.execute_pending_job().unwrap();
             }
-            assert_eq!(eval_string(context, "result"), "RangeError");
+            assert_eq!(eval_string(context, "result"), "RangeError", "{way}");
         });
     }
 }
@@ -318,6 +320,43 @@ mod outermost {
                         assert_eq!(result.is_err(), throws, "{way}: {body}");
                         assert_no_call_left(&ctx);
                     }
+                }
+            });
+        });
+    }
+
+    /// A panic of a Rust function in an outermost call of the host, without
+    /// another call between them.
+    #[test]
+    fn a_panic_ends_the_outermost_call() {
+        with_ways(|_, context| {
+            context.with(|ctx| {
+                let panics = Function::new(ctx.clone(), || -> () { panic!("on purpose") });
+                ctx.globals().set("panics", panics.unwrap()).unwrap();
+                let eval = || ctx.eval::<(), _>("panics()");
+                assert!(catch_unwind(AssertUnwindSafe(eval)).is_err());
+                ctx.catch();
+                assert_no_call_left(&ctx);
+            });
+        });
+    }
+
+    /// `JS_HostExecutePendingJob` looks for a job itself. Without one it has to
+    /// answer like `JS_ExecutePendingJob`, and is not a call that has to end.
+    #[test]
+    fn no_pending_job_is_reported_as_by_the_engine() {
+        use rquickjs_core::qjs;
+        with_ways(|_, context| {
+            context.with(|ctx| {
+                for execute in [qjs::JS_ExecutePendingJob, qjs::JS_HostExecutePendingJob] {
+                    let mut job_context = ctx.as_raw().as_ptr();
+                    // SAFETY: the lock of the runtime is held.
+                    let result = unsafe {
+                        execute(qjs::JS_GetRuntime(ctx.as_raw().as_ptr()), &mut job_context)
+                    };
+                    assert_eq!(result, 0);
+                    assert!(job_context.is_null());
+                    assert_no_call_left(&ctx);
                 }
             });
         });
